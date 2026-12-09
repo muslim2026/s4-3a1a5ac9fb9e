@@ -158,6 +158,7 @@ svg{width:1em;height:1em;fill:currentColor;display:block}
 .clip .cn{flex:0 0 22px;height:22px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:11px;color:var(--acc)}
 .clip .d{margin-inline-start:auto;font-size:11px;color:var(--ink3);white-space:nowrap}
 .opln{font-size:12.5px;color:var(--acc);padding:8px}
+.go1{width:100%;margin:4px 0 6px;padding:12px;border-radius:14px;background:var(--acc);color:var(--accfg);font-size:14.5px;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -224,6 +225,7 @@ const fmt=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floo
 const LS={g(k,d){try{const v=localStorage.getItem('zk:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},s(k,v){try{localStorage.setItem('zk:'+k,JSON.stringify(v))}catch(e){}}};
 const au=$('au');
 let S=null,li=0,cur=-1,lines=[],secIdx=[],speed=LS.g('speed',1),seeking=false,lastSave=0;
+let MODE='lesson',CSI=0,AUA=LS.g('aua',true),offs=null,totAll=0;
 const ICON_PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 /* theme */
 function setTheme(t){document.documentElement.dataset.theme=t;LS.s('theme',t);document.querySelector('meta[name=theme-color]').content=t==='night'?'#0b1020':'#f7f2e8'}
@@ -236,7 +238,7 @@ function subjPct(s){const p=LS.g('pos:'+s.k,null);if(!p)return 0;let a=0;for(let
 function hrs(sec){const m=Math.round(sec/60);return m>=60?ad(Math.floor(m/60))+' س و '+ad(m%60)+' د':ad(m)+' د'}
 function renderHome(){
   $('subs').innerHTML=DATA.subjects.map(s=>{const p=subjPct(s);return `<button class="sc" data-k="${s.k}"><div class="ring" style="--p:${p}"><i>${ad(p)}٪</i></div><div><h3>${s.n}</h3><small>${ad(s.lessons.length)} دروس، ${hrs(subjDur(s))}</small><small>${p?'تابع من حيث وقفت':'ابدأ الشرح'}</small></div><span class="go"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7-1.4-1.4L13.2 12 7.6 6.4z"/></svg></span></button>`}).join('');
-  $('subs').querySelectorAll('.sc').forEach(b=>b.onclick=()=>openSubject(b.dataset.k));
+  $('subs').querySelectorAll('.sc').forEach(b=>b.onclick=()=>openAud(b.dataset.k));
   const tot=DATA.subjects.reduce((a,s)=>a+subjDur(s),0);
   $('foot').textContent='المجموع: '+hrs(tot)+' من الشرح الصوتي';
 }
@@ -261,7 +263,7 @@ function openSubject(k){
   setLesson(Math.min(p.l,S.lessons.length-1),p.t>5?p.t-2:0,true);
   history.pushState({p:1},'');
 }
-function closePlayer(){au.pause();save(true);$('play').classList.remove('on');$('home').classList.add('on');renderHome()}
+function closePlayer(){au.pause();save(true);MODE='lesson';offs=null;$('play').classList.remove('on');$('home').classList.add('on');renderHome()}
 $('back').onclick=()=>{closePlayer()};
 addEventListener('popstate',()=>{if($('play').classList.contains('on'))closePlayer()});
 function findLine(t){let lo=0,hi=lines.length-1,r=0;while(lo<=hi){const m=(lo+hi)>>1;if(lines[m].s<=t+0.02){r=m;lo=m+1}else hi=m-1}return r}
@@ -276,15 +278,23 @@ function showLines(i,anim){
 }
 ['l_2','l_1','l1','l2'].forEach((id,k)=>{$(id).onclick=()=>{const d=[-2,-1,1,2][k],l=lines[cur+d];if(l)jumpTo(l.s,false)}});
 function tick(force){
-  if(!lines.length)return;const t=au.currentTime,L=S.lessons[li];
-  const i=findLine(t);
+  if(!lines.length)return;
+  let t=au.currentTime||0,local=t;
+  if(MODE==='clips'){const sc=S.lessons[li].s[CSI];local=(sc?sc.l[0][0]:0)+t}
+  else if(MODE==='all'&&offs){let k=0;while(k+1<offs.length&&offs[k+1]<=t+0.05)k++;
+    if(k!==li){li=k;prep(S.lessons[k]);cur=-1;buildMarks(S.lessons[k]);$('tL').textContent=ad(k+1)+' / '+ad(S.lessons.length)+' · '+S.lessons[k].t}
+    local=t-offs[k]}
+  const L=S.lessons[li];
+  const i=findLine(local);
   if(i!==cur||force){const anim=i!==cur&&!force||(force&&cur===-1);cur=i;showLines(i,anim);markTx()}
-  if(!seeking){const r=L.d?Math.min(1,t/L.d):0;$('fl').style.width=r*100+'%';$('kn').style.left=r*100+'%'}
-  $('tc').textContent=fmt(t);
-  let done=0;for(let k=0;k<li;k++)done+=S.lessons[k].d;const tot=subjDur(S);$('ppb').style.width=((done+t)/tot*100)+'%';
+  const r=MODE==='all'&&totAll?t/totAll:(L.d?Math.min(1,local/L.d):0);
+  if(!seeking){$('fl').style.width=r*100+'%';$('kn').style.left=r*100+'%'}
+  $('tc').textContent=fmt(MODE==='all'?t:local);
+  if(MODE==='all'){$('ppb').style.width=(totAll?t/totAll*100:0)+'%'}
+  else{let done=0;for(let k=0;k<li;k++)done+=S.lessons[k].d;const tot=subjDur(S);$('ppb').style.width=((done+local)/tot*100)+'%'}
   const n=Date.now();if(n-lastSave>2500){save();lastSave=n}
 }
-function save(force){if(!S)return;LS.s('pos:'+S.k,{l:li,t:Math.floor(au.currentTime||0)})}
+function save(force){if(!S)return;let t=Math.floor(au.currentTime||0);const si=(MODE==='clips')?CSI:0;if(MODE==='clips'&&S.lessons[li].s[si])t=Math.floor(S.lessons[li].s[si].l[0][0]+t);LS.s('pos:'+S.k,{l:li,t:t,m:MODE,s:si})}
 (function loop(){if(S&&!au.paused)tick();requestAnimationFrame(loop)})();
 au.addEventListener('timeupdate',()=>{if(au.paused)tick();const n=Date.now();if(n-lastSave>5000){save();lastSave=n}});
 addEventListener('pagehide',()=>save(true));
@@ -292,12 +302,41 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true)}
 au.addEventListener('play',()=>{$('pp').innerHTML=ICON_PAUSE;if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing'});
 au.addEventListener('pause',()=>{$('pp').innerHTML=ICON_PLAY;save(true);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused'});
 au.addEventListener('ended',()=>{
+  save(true);
+  if(MODE==='all'){toast('انتهت المادة، بارك الله فيك');return}
+  if(!AUA){toast('الانتقال التلقائي موقوف');return}
+  if(MODE==='clips'){
+    if(CSI+1<S.lessons[li].s.length){toast('الفرع التالي');setClip(li,CSI+1,true);return}
+    if(li+1<S.lessons.length){toast('الدرس التالي');setClip(li+1,0,true);return}
+    LS.s('pos:'+S.k,{l:0,t:0});toast('انتهى المنهج، بارك الله فيك');return}
   if(li+1<S.lessons.length){toast('الدرس التالي');setLesson(li+1,0,true)}
   else{LS.s('pos:'+S.k,{l:0,t:0});toast('انتهت المادة، بارك الله فيك')}
 });
 au.addEventListener('error',()=>toast('تعذر تحميل الصوت'));
 $('pp').onclick=()=>{au.paused?au.play().catch(()=>{}):au.pause()};
 $('pp').innerHTML=ICON_PLAY;
+function setClip(i,si,autoplay){
+  li=i;CSI=si;const L=S.lessons[i],AL=audSubject(S.k).lessons[i];
+  prep(L);cur=-1;
+  au.src='audio/clips/'+S.k+'/'+AL.clips[si].f;au.playbackRate=speed;
+  $('tS').textContent=S.n;
+  $('tL').textContent=ad(i+1)+' / '+ad(S.lessons.length)+' · '+AL.clips[si].t;
+  $('td').textContent=fmt(AL.clips[si].d);buildMarks(L);
+  const go=()=>{if(autoplay)au.play().catch(()=>{});tick(true)};
+  au.addEventListener('loadedmetadata',go,{once:true});au.load();tick(true);save(true);
+}
+function enterPlayer(){['home','aud'].forEach(x=>$(x).classList.remove('on'));$('play').classList.add('on')}
+function playAll(k,t0){
+  const ds=DATA.subjects.find(x=>x.k===k),A2=audSubject(k);S=ds;MODE='all';cur=-1;
+  offs=A2.lessons.map(L=>L.off);totAll=A2.all.d;
+  enterPlayer();au.src='audio/all/'+A2.all.f;au.playbackRate=speed;
+  prep(ds.lessons[0]);buildMarks(ds.lessons[0]);
+  $('tS').textContent=ds.n;$('tL').textContent='المادة كاملة · ملف واحد';$('td').textContent=fmt(totAll);
+  const go=()=>{au.currentTime=t0||0;au.play().catch(()=>{});tick(true)};
+  au.addEventListener('loadedmetadata',go,{once:true});au.load();tick(true);history.pushState({p:1},'');
+}
+function playLessonMode(k,i,t0){S=DATA.subjects.find(x=>x.k===k);MODE='lesson';offs=null;enterPlayer();setLesson(i||0,t0||0,true);history.pushState({p:1},'')}
+function playClipMode(k,i,si){S=DATA.subjects.find(x=>x.k===k);MODE='clips';offs=null;enterPlayer();setClip(i||0,si||0,true);history.pushState({p:1},'')}
 function jumpTo(t,play){const d=S.lessons[li].d||1e9;au.currentTime=Math.max(0,Math.min(d,t));save(true);tick(true);if(play)au.play().catch(()=>{})}
 const seekBy=d=>jumpTo((au.currentTime||0)+d,false);
 $('b10').onclick=()=>seekBy(-10);$('f10').onclick=()=>seekBy(10);
@@ -321,18 +360,29 @@ function sheet(title,html,after){$('shT').textContent=title;$('shB').innerHTML=h
 function closeSheet(){$('shade').classList.remove('on');$('sheet').classList.remove('on')}
 $('shade').onclick=$('shX').onclick=closeSheet;
 $('lsB').onclick=()=>{
-  const p=LS.g('pos:'+S.k,{l:0,t:0});
   sheet('دروس '+S.n,S.lessons.map((L,i)=>`<button class="it ${i===li?'cur':''} ${i<li?'done':''}" data-i="${i}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${hrs(L.d)}</span></button>`).join(''),()=>{
-    $('shB').querySelectorAll('.it').forEach(b=>b.onclick=()=>{closeSheet();setLesson(+b.dataset.i,0,true)});const c=$('shB').querySelector('.cur');if(c)c.scrollIntoView({block:'center'})})};
+    $('shB').querySelectorAll('.it').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;closeSheet();
+      if(MODE==='clips')setClip(i,0,true);else if(MODE==='all'){au.currentTime=offs[i];save(true);tick(true);au.play().catch(()=>{})}else setLesson(i,0,true)});
+    const c=$('shB').querySelector('.cur');if(c)c.scrollIntoView({block:'center'})})};
 $('scB').onclick=()=>{
-  const L=S.lessons[li],cs=lines[cur].si,head=`<button class="it cont" data-t="0"><span class="n">▶</span><span>الاستماع المتصل من البداية</span><span class="d">${fmt(0)}</span></button>`
-    +`<button class="it cont" data-t="${lines[secIdx[cs]].s}"><span class="n">▷</span><span>متابعة من القسم الحالي</span><span class="d">${fmt(lines[secIdx[cs]].s)}</span></button>`
-    +`<p class="snote">اختر قسما للانتقال إليه داخل نفس الملف الصوتي من نقطته الزمنية. بعد الانتقال يكمل الصوت متصلا حتى نهاية الدرس، والموضع محفوظ.</p>`;
+  const L=S.lessons[li];
+  const auto=`<button class="it cont" data-aua="1"><span class="n">${AUA?'✓':'✕'}</span><span>الانتقال التلقائي ${AUA?'مفعل':'موقوف'}</span><span class="d">اضغط للتبديل</span></button>`;
+  if(MODE==='all'){
+    const A2=audSubject(S.k);
+    sheet('فهرس دروس '+S.n,auto+A2.lessons.map((l,i)=>`<button class="it ${i===li?'cur':''}" data-off="${l.off}"><span class="n">${ad(i+1)}</span><span>${l.t}</span><span class="d">${fmt(l.off)}</span></button>`).join(''),()=>{
+      $('shB').querySelectorAll('.it[data-aua]').forEach(b=>b.onclick=()=>{setAuto(!AUA);closeSheet()});
+      $('shB').querySelectorAll('.it[data-off]').forEach(b=>b.onclick=()=>{const t=+b.dataset.off;closeSheet();au.currentTime=t;save(true);tick(true);au.play().catch(()=>{})})});
+    return}
+  const cs=(MODE==='clips')?CSI:lines[cur].si;
+  const head=`<button class="it cont" data-t="0"><span class="n">▶</span><span>${MODE==='clips'?'من أول الدرس':'الاستماع المتصل من البداية'}</span><span class="d">${fmt(0)}</span></button>`+auto
+    +`<p class="snote">${MODE==='clips'?'كل فرع صوت مستقل. عند اكتماله ينتقل تلقائيا إلى الفرع التالي ثم إلى الدرس التالي.':'اختر قسما للانتقال إليه داخل نفس الملف الصوتي من نقطته الزمنية. بعد الانتقال يكمل الصوت متصلا حتى نهاية الدرس، والموضع محفوظ.'}</p>`;
   sheet('أقسام الدرس',head+L.s.map((s,i)=>`<button class="it ${i===cs?'cur':''}" data-i="${i}"><span class="n">${ad(i+1)}</span><span>${s.t}</span><span class="d">${fmt(lines[secIdx[i]].s)}</span></button>`).join(''),()=>{
-    const jump=t=>{closeSheet();jumpTo(t,true)};
-    $('shB').querySelectorAll('.it[data-t]').forEach(b=>b.onclick=()=>jump(+b.dataset.t));
-    $('shB').querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>jump(lines[secIdx[+b.dataset.i]].s));
+    $('shB').querySelectorAll('.it[data-aua]').forEach(b=>b.onclick=()=>{setAuto(!AUA);closeSheet()});
+    const jump=(i)=>{closeSheet();if(MODE==='clips')setClip(li,i,true);else jumpTo(lines[secIdx[i]].s,true)};
+    $('shB').querySelectorAll('.it[data-t]').forEach(b=>b.onclick=()=>jump(0));
+    $('shB').querySelectorAll('.it[data-i]').forEach(b=>b.onclick=()=>jump(+b.dataset.i));
     const c=$('shB').querySelector('.it.cur');if(c)c.scrollIntoView({block:'center'})})};
+function setAuto(v){AUA=v;LS.s('aua',v);toast(v?'الانتقال التلقائي مفعل':'الانتقال التلقائي موقوف')}
 function markTx(){const c=$('shB').querySelector('.tl.cur');if(c)c.classList.remove('cur');const n=$('shB').querySelector('.tl[data-i="'+cur+'"]');if(n){n.classList.add('cur')}}
 $('txB').onclick=()=>{
   const L=S.lessons[li];let h='',ps=-1;
@@ -349,23 +399,29 @@ function openAud(k){
   $('home').classList.remove('on');$('aud').classList.add('on');renderAud();
 }
 function closeAud(){$('aud').classList.remove('on');$('home').classList.add('on');renderHome()}
-function playClip(S2,L,c){
-  sheet(c.t,`<div class="acard"><small>${S2.n} · ${L.t} · ${fmt(c.d)}</small><audio id="clipAu" controls autoplay preload="auto" src="audio/clips/${S2.k}/${c.f}"></audio></div>`);
-}
 function renderAud(){
   const S2=audSubject(AUDK);if(!S2)return;
+  const Ls=S2.lessons||[],pos=LS.g('pos:'+AUDK,null);
   $('audT').textContent=S2.n;
-  $('audChips').innerHTML=AUD.subjects.map(s=>`<button class="chip ${s.k===AUDK?'on':''}" data-k="${s.k}">${s.n}</button>`).join('');
-  $('audChips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{AUDK=b.dataset.k;renderAud()});
-  const Ls=S2.lessons||[];
-  const idx=Ls.map((L,i)=>`<button class="it" data-off="${L.off}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${fmt(L.off)}</span></button>`).join('');
-  const rows=Ls.map((L,i)=>`<div class="lrow"><button class="lh" data-i="${i}"><span class="n">${ad(i+1)}</span><span class="lt">${L.t}</span><span class="d">${hrs(L.d)}</span><span class="cx">${ad((L.clips||[]).length)} فرعا</span></button><div class="clips" id="cl${i}" hidden>${(L.clips||[]).map((c,j)=>`<button class="clip" data-i="${i}" data-j="${j}"><span class="cn">${ad(j+1)}</span><span>${c.t}</span><span class="d">${fmt(c.d)}</span></button>`).join('')}<button class="opln" data-i="${i}">افتح الدرس كاملا في المشغل</button></div></div>`).join('');
-  $('audBody').innerHTML=`<div class="acard"><h3>الطبقة الأولى: الصوتية الكاملة للمادة</h3><small>${S2.n} · ${hrs(S2.all.d)} · ملف واحد (${S2.all.mb} ميغا) فيه كل الدروس بالترتيب</small><audio id="audBig" controls preload="none" src="audio/all/${S2.all.f}"></audio><details><summary>فهرس الدروس داخل الصوتية (اضغط درسا للانتقال إلى موضعه)</summary>${idx}</details></div><div class="acard"><h3>الطبقة الثانية والثالثة: الدروس وفروعها</h3><small>${ad(Ls.length)} درسا · ${ad(Ls.reduce((a,L)=>a+(L.clips||[]).length,0))} فرعا · اضغط درسا لعرض فروعه بصوت مستقل</small>${rows}</div>`;
-  const big=$('audBig');
-  $('audBody').querySelectorAll('.it[data-off]').forEach(b=>b.onclick=()=>{big.currentTime=+b.dataset.off;big.play().catch(()=>{})});
+  $('audChips').innerHTML=AUD.subjects.map(x=>`<button class="chip ${x.k===AUDK?'on':''}" data-k="${x.k}">${x.n}</button>`).join('');
+  $('audChips').querySelectorAll('.chip').forEach(x=>x.onclick=()=>{AUDK=x.dataset.k;renderAud()});
+  const idxAll=Ls.map((L,i)=>`<button class="it" data-off="${L.off}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${fmt(L.off)}</span></button>`).join('');
+  const idxLes=Ls.map((L,i)=>`<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${hrs(L.d)}</span></button>`).join('');
+  const idxCl=Ls.map((L,i)=>`<div class="lrow"><button class="lh" data-i="${i}"><span class="n">${ad(i+1)}</span><span class="lt">${L.t}</span><span class="d">${hrs(L.d)}</span><span class="cx">${ad(L.clips.length)} فرعا</span></button><div class="clips" id="cl${i}" hidden>${L.clips.map((c,j)=>`<button class="clip" data-i="${i}" data-j="${j}"><span class="cn">${ad(j+1)}</span><span>${c.t}</span><span class="d">${fmt(c.d)}</span></button>`).join('')}</div></div>`).join('');
+  const ncl=Ls.reduce((a,L)=>a+L.clips.length,0);
+  $('audBody').innerHTML=
+   `<div class="acard"><h3>أ) المادة كاملة</h3><small>صوت واحد (${S2.all.mb} ميغا) · ${hrs(S2.all.d)} · النص يظهر سطرا بسطر، والملف يكمل حتى آخر المنهج</small><button class="go1" data-mode="all">شغّل المادة كاملة</button><details><summary>فهرس الدروس للعودة السريعة إلى موضع</summary>${idxAll}</details></div>`
+  +`<div class="acard"><h3>ب) الدروس درسا درسا</h3><small>${ad(Ls.length)} درسا · عند اكتمال درس ينتقل تلقائيا إلى الدرس التالي</small><button class="go1" data-mode="lesson">ابدأ من الدرس الأول</button><details><summary>قائمة الدروس</summary>${idxLes}</details></div>`
+  +`<div class="acard"><h3>ج) التفاصيل: فروع كل درس</h3><small>${ad(ncl)} فرعا · كل فرع صوت مستقل بعنوانه ومدته، وينتقل تلقائيا إلى الفرع التالي ثم إلى الدرس التالي</small><button class="go1" data-mode="clips">ابدأ من أول فرع</button>${idxCl}</div>`;
+  $('audBody').querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+    const m=b.dataset.mode;
+    if(m==='all')playAll(AUDK,pos&&pos.m==='all'?pos.t:0);
+    else if(m==='lesson')playLessonMode(AUDK,pos&&pos.m==='lesson'?pos.l:0,pos&&pos.m==='lesson'?pos.t:0);
+    else playClipMode(AUDK,pos&&pos.m==='clips'?pos.l:0,pos&&pos.m==='clips'?pos.s:0)});
+  $('audBody').querySelectorAll('.it[data-off]').forEach(b=>b.onclick=()=>playAll(AUDK,+b.dataset.off));
+  $('audBody').querySelectorAll('.it[data-les]').forEach(b=>b.onclick=()=>playLessonMode(AUDK,+b.dataset.les,0));
   $('audBody').querySelectorAll('.lh').forEach(b=>b.onclick=()=>{const d=$('cl'+b.dataset.i);d.hidden=!d.hidden});
-  $('audBody').querySelectorAll('.clip').forEach(b=>b.onclick=()=>{const L=Ls[+b.dataset.i];playClip(S2,L,L.clips[+b.dataset.j])});
-  $('audBody').querySelectorAll('.opln').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,ds=DATA.subjects.find(x=>x.k===AUDK);closeAud();S=ds;$('play').classList.add('on');setLesson(i,0,true);history.pushState({p:1},'')});
+  $('audBody').querySelectorAll('.clip').forEach(b=>b.onclick=()=>playClipMode(AUDK,+b.dataset.i,+b.dataset.j));
 }
 if($('audB')&&AUD&&AUD.subjects&&AUD.subjects.length){$('audB').onclick=()=>openAud();$('audBack').onclick=closeAud;const m=/^#aud(?:=([a-z]+))?/.exec(location.hash);if(m)setTimeout(()=>openAud(m[1]||null),60)}
 else if($('audB')){$('audB').onclick=()=>toast('الصوتيات قيد التجهيز')}
