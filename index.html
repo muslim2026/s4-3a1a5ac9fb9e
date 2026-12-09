@@ -339,7 +339,7 @@ function hrs(sec){const m=Math.round(sec/60);return m>=60?ad(Math.floor(m/60))+'
 function renderHome(){
   $('subs').innerHTML=DATA.subjects.map(s=>{const p=subjPct(s),pos=LS.g('pos:'+s.k,null),done=pos?Math.min(pos.l,s.lessons.length):0,n=s.lessons.length;
     const state=done?('أنجزت '+ad(done)+' من '+ad(n)):('لم تبدأ بعد');
-    return `<button class="sc" data-k="${s.k}"><div class="scm"><h3>${s.n}</h3><small>${ad(n)} دروس · ${hrs(subjDur(s))}</small><small class="scp ${done?'':'z'}">${state}</small></div><span class="go"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7-1.4-1.4L13.2 12 7.6 6.4z"/></svg></span></button>`}).join('');
+    return `<button class="sc" data-k="${s.k}"><div class="scm"><h3>${s.n}</h3><small>${ad(n)} ${n<=10?"دروس":"درسا"} · ${hrs(subjDur(s))}</small><small class="scp ${done?'':'z'}">${state}</small></div><span class="go"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7-1.4-1.4L13.2 12 7.6 6.4z"/></svg></span></button>`}).join('');
   $('subs').querySelectorAll('.sc').forEach(b=>b.onclick=()=>openAud(b.dataset.k));
   const tot=DATA.subjects.reduce((a,s)=>a+subjDur(s),0);
   $('foot').textContent='المجموع: '+hrs(tot)+' من الشرح الصوتي';
