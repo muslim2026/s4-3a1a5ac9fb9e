@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" data-theme="night">
-<head><meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+<head><meta name="robots" content="noindex,nofollow,noarchive">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
@@ -307,6 +307,7 @@ html[data-theme=day] .sc,html[data-theme=day] .acard,html[data-theme=day] .sheet
 <section class="scr" id="aud">
   <div class="top"><button class="ib" id="audBack" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7-1.4-1.4L13.2 12 7.6 6.4z" transform="scale(-1 1) translate(-24 0)"/></svg></button><div class="ttl"><b>الصوتيات</b><span id="audT">ثلاث طبقات لكل مادة</span></div></div>
   <div class="chips" id="audChips"></div>
+  <div class="chips" id="grpChips" hidden></div>
   <div class="audbody" id="audBody"></div>
 </section>
 <div id="shade"></div>
@@ -328,6 +329,14 @@ const idleEl=()=>au===A1?A2:A1;
 let S=null,li=0,cur=-1,lines=[],secIdx=[],speed=LS.g('speed',1),seeking=false,lastSave=0;
 let MODE='lesson',CSI=0,AUA=LS.g('aua',true),offs=null,totAll=0,clipStart=0,clipEnd=0,nextPre=null;
 const ICON_PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+/* ---------- مجموعات المادة (الفرنسية) ---------- */
+const GRP={fr:[{id:'siham',n:'Pr. Siham EL MIR',a:0,b:9},{id:'lakh',n:'pr lakhmour',a:10,b:17},{id:'both',n:'الاثنان معًا',a:0,b:17}]};
+const grpList=k=>GRP[k]||null;
+function grpSel(k){const g=grpList(k);if(!g)return null;const id=LS.g('grp:'+k,null);return g.find(x=>x.id===id)||g[g.length-1]}
+function grpBounds(k){const g=grpSel(k);if(!g){const s=DATA.subjects.find(x=>x.k===k);return{a:0,b:(s?s.lessons.length:0)-1}}return{a:g.a,b:g.b}}
+function grpDur(k){const s=DATA.subjects.find(x=>x.k===k);if(!s)return 0;let t=0;for(let i=GA;i<=GB;i++)t+=(s.lessons[i]?s.lessons[i].d:0);return t}
+let GA=0,GB=0;
+function setGrp(k){const g=grpBounds(k);GA=g.a;GB=g.b;return grpSel(k)}
 /* theme */
 function setTheme(t){document.documentElement.dataset.theme=t;LS.s('theme',t);document.querySelector('meta[name=theme-color]').content=t==='night'?'#0d1117':'#ffffff'}
 setTheme(LS.g('theme','night'));
@@ -336,7 +345,7 @@ $('thH').onclick=$('thP').onclick=flip;
 /* home */
 function subjDur(s){return s.lessons.reduce((a,l)=>a+l.d,0)}
 function subjPct(s){const p=LS.g('pos:'+s.k,null);if(!p)return 0;let a=0;for(let i=0;i<p.l;i++)a+=s.lessons[i].d;a+=p.t;return Math.min(100,Math.round(a/subjDur(s)*100))}
-function hrs(sec){const m=Math.round(sec/60);const h=Math.floor(m/60),mm=m%60;return h?ad(h)+(h>=3&&h<=10?' ساعات و':' ساعة و')+ad(mm)+' دقيقة':ad(mm)+' دقيقة'}
+function hrs(sec){const m=Math.round(sec/60);const h=Math.floor(m/60),mm=m%60;return h?(ad(h)+(h>=3&&h<=10?' ساعات':' ساعة')+(mm?' و'+ad(mm)+' دقيقة':'')):ad(mm)+' دقيقة'}
 function renderHome(){
   $('subs').innerHTML=DATA.subjects.map(s=>{const p=subjPct(s),pos=LS.g('pos:'+s.k,null),done=pos?Math.min(pos.l,s.lessons.length):0,n=s.lessons.length;
     const state=done?('أنجزت '+ad(done)+' من '+ad(n)):('لم تبدأ بعد');
@@ -357,7 +366,7 @@ function setLesson(i,t0,autoplay){
   if(other.dataset.f===url&&other.readyState>=1){const old=au;au=other;try{old.pause()}catch(e){}}
   else au.src=url;
   au.playbackRate=speed;
-  $('tS').textContent=S.n;$('tL').textContent=ad(i+1)+' / '+ad(S.lessons.length)+' · '+L.t;
+  const gg=grpSel(S.k);$('tS').textContent=gg?S.n+' · '+gg.n:S.n;$('tL').textContent=ad(i+1)+' / '+ad(S.lessons.length)+' · '+L.t;
   $('td').textContent=MODE==='all'?fmt(totAll):fmt(L.d);buildMarks(L);
   const go=()=>{au.currentTime=t0||0;if(autoplay)au.play().catch(()=>{});tick(true);prefetchNext()};
   if(au.readyState>=1){go()}else{au.addEventListener('loadedmetadata',go,{once:true});au.load()}
@@ -365,7 +374,7 @@ function setLesson(i,t0,autoplay){
   updMedia();save(true);
 }
 function openSubject(k){
-  S=DATA.subjects.find(x=>x.k===k);const p=LS.g('pos:'+k,{l:0,t:0});
+  S=DATA.subjects.find(x=>x.k===k);setGrp(k);const p=LS.g('pos:'+k,{l:0,t:0});
   MODE='lesson';offs=null;clipStart=0;clipEnd=0;
   const i=Math.min(p.l||0,S.lessons.length-1);
   let t0=(p.t>5)?p.t-2:0;if(t0>(S.lessons[i].d||0)-2)t0=0;
@@ -395,8 +404,8 @@ function tick(force){
   const L=S.lessons[li];
   const i=findLine(local);
   if(i!==cur||force){const anim=i!==cur&&!force||(force&&cur===-1);cur=i;showLines(i,anim);markTx()}
-  let done=0;for(let k=0;k<li;k++)done+=S.lessons[k].d;
-  const tot=subjDur(S),glob=done+local;
+  let done=0;for(let k=GA;k<li;k++)done+=S.lessons[k].d;
+  const tot=grpDur(S.k),glob=done+local;
   let rel=local,den=L.d||1;
   if(MODE==='clips'){rel=Math.max(0,t-clipStart);den=Math.max(1,clipEnd-clipStart)}
   const r=MODE==='all'?(totAll?Math.min(1,glob/totAll):0):Math.min(1,rel/den);
@@ -417,8 +426,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true)}
   save(true);
   if(MODE==='clips'){onSectionEnd();return}
   if(!AUA){toast('الانتقال التلقائي موقوف');return}
-  if(li+1<S.lessons.length){toast('الدرس التالي');setLesson(li+1,0,true)}
-  else{LS.s('pos:'+S.k,{l:0,t:0});toast('انتهت المادة، بارك الله فيك')}
+  if(li<GB){toast('الدرس التالي');setLesson(li+1,0,true)}
+  else{LS.s('pos:'+S.k,{l:GA,t:0});toast('انتهت المجموعة، بارك الله فيك')}
 }));
 [A1,A2].forEach(el=>el.addEventListener('error',()=>{if(el===au)toast('تعذر تحميل الصوت')}));
 $('pp').onclick=()=>{au.paused?au.play().catch(()=>{}):au.pause()};
@@ -443,28 +452,28 @@ function setClip(i,si,autoplay){
 }
 function enterPlayer(){['home','aud'].forEach(x=>$(x).classList.remove('on'));$('play').classList.add('on')}
 function playAll(k,t0){
-  const ds=DATA.subjects.find(x=>x.k===k);S=ds;MODE='all';cur=-1;
-  offs=[];let acc=0;ds.lessons.forEach(L=>{offs.push(acc);acc+=L.d});totAll=acc;
+  const ds=DATA.subjects.find(x=>x.k===k);S=ds;MODE='all';cur=-1;setGrp(k);
+  offs=[];let acc=0;ds.lessons.slice(GA,GB+1).forEach(L=>{offs.push(acc);acc+=L.d});totAll=acc;
   enterPlayer();
-  let i=0;while(i+1<ds.lessons.length&&offs[i+1]<=(t0||0)+0.05)i++;
-  setLesson(i,Math.max(0,(t0||0)-offs[i]),true);
+  let i=0;while(i+1<offs.length&&offs[i+1]<=(t0||0)+0.05)i++;
+  setLesson(GA+i,Math.max(0,(t0||0)-offs[i]),true);
   history.pushState({p:1},'');
 }
 function seekGlobal(t,play){
   t=Math.max(0,Math.min((totAll||0)-0.5,t));
-  let i=0;while(i+1<S.lessons.length&&offs[i+1]<=t+0.05)i++;
-  const was=(play===undefined)?!au.paused:play;
-  if(i===li)jumpTo(t-offs[i],was);else setLesson(i,Math.max(0,t-offs[i]),was);
+  let i=0;while(i+1<offs.length&&offs[i+1]<=t+0.05)i++;
+  const was=(play===undefined)?!au.paused:play,abs=GA+i;
+  if(abs===li)jumpTo(t-offs[i],was);else setLesson(abs,Math.max(0,t-offs[i]),was);
 }
-function playLessonMode(k,i,t0){S=DATA.subjects.find(x=>x.k===k);MODE='lesson';offs=null;enterPlayer();setLesson(i||0,t0||0,true);history.pushState({p:1},'')}
-function playClipMode(k,i,si){S=DATA.subjects.find(x=>x.k===k);MODE='clips';offs=null;enterPlayer();setClip(i||0,si||0,true);history.pushState({p:1},'')}
+function playLessonMode(k,i,t0){S=DATA.subjects.find(x=>x.k===k);setGrp(k);MODE='lesson';offs=null;enterPlayer();setLesson(i||0,t0||0,true);history.pushState({p:1},'')}
+function playClipMode(k,i,si){S=DATA.subjects.find(x=>x.k===k);setGrp(k);MODE='clips';offs=null;enterPlayer();setClip(i||0,si||0,true);history.pushState({p:1},'')}
 function jumpTo(t,play){const d=S.lessons[li].d||1e9;au.currentTime=Math.max(0,Math.min(d,t));save(true);tick(true);if(play)au.play().catch(()=>{})}
 const seekBy=d=>jumpTo((au.currentTime||0)+d,false);
 $('b10').onclick=()=>seekBy(-10);$('f10').onclick=()=>seekBy(10);
 function goSec(d){const L=S.lessons[li];let s=lines[cur].si;
   if(d<0){const st=secIdx[s];if(au.currentTime-lines[st].s>3)s=s;else s=s-1}else s=s+1;
-  if(s<0){if(li>0){setLesson(li-1,0,!au.paused||true)}else jumpTo(0,false);return}
-  if(s>=L.s.length){if(li+1<S.lessons.length)setLesson(li+1,0,true);return}
+  if(s<0){if(li>GA){setLesson(li-1,0,!au.paused||true)}else jumpTo(0,false);return}
+  if(s>=L.s.length){if(li<GB)setLesson(li+1,0,true);return}
   jumpTo(lines[secIdx[s]].s,false)}
 $('pS').onclick=()=>goSec(-1);$('nS').onclick=()=>goSec(1);
 /* seekbar */
@@ -520,31 +529,51 @@ function openAud(k){
   if(!AUD||!AUD.subjects.length)return;
   AUDK=k||AUDK||AUD.subjects[0].k;
   $('home').classList.remove('on');$('aud').classList.add('on');renderAud();
+  if(grpList(AUDK)&&LS.g('grp:'+AUDK,null)==null)grpAsk(AUDK);
+}
+function grpAsk(k){
+  const gl=grpList(k);if(!gl)return;
+  const ds=DATA.subjects.find(x=>x.k===k);if(!ds)return;
+  const dur=g=>{let t=0;for(let i=g.a;i<=g.b;i++)t+=(ds.lessons[i]?ds.lessons[i].d:0);return t};
+  const body=gl.map((g,i)=>`<button class="it" data-g="${g.id}"><span class="n">${['أ','ب','ج'][i]}</span><span>${g.n} · ${ad(g.b-g.a+1)} دروس</span><span class="d">${hrs(dur(g))}</span></button>`).join('')
+   +`<p class="snote" style="margin:10px 0 0">اختر مجموعة واحدة: تُعرض أقسامها ودروسها فقط، و«تشغيل الكل» يشغّل المجموعة المختارة. يمكنك تغييرها لاحقا من الشريط أعلى الصفحة.</p>`;
+  sheet('اللغة الفرنسية: اختر المجموعة',body,()=>{
+    $('shB').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{LS.s('grp:'+k,b.dataset.g);closeSheet();renderAud()});
+  });
 }
 function closeAud(){$('aud').classList.remove('on');$('home').classList.add('on');renderHome()}
 function renderAud(){
   const S2=audSubject(AUDK);if(!S2)return;
-  const Ls=S2.lessons||[],pos=LS.g('pos:'+AUDK,null);
+  const ds=DATA.subjects.find(x=>x.k===AUDK);if(!ds)return;
+  const gl=grpList(AUDK),g=setGrp(AUDK);
+  const Ls0=S2.lessons||[],pos=LS.g('pos:'+AUDK,null);
+  const idxs=[];for(let i=GA;i<=GB;i++)idxs.push(i);
   $('audT').textContent=S2.n;
   $('audChips').innerHTML=AUD.subjects.map(x=>`<button class="chip ${x.k===AUDK?'on':''}" data-k="${x.k}">${x.n}</button>`).join('');
-  $('audChips').querySelectorAll('.chip').forEach(x=>x.onclick=()=>{AUDK=x.dataset.k;renderAud()});
+  $('audChips').querySelectorAll('.chip').forEach(x=>x.onclick=()=>openAud(x.dataset.k));
   const onC=$('audChips').querySelector('.chip.on');if(onC)setTimeout(()=>{try{onC.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}},30);
-  const ds=DATA.subjects.find(x=>x.k===AUDK);
+  const gc=$('grpChips');
+  if(gl&&gc){gc.hidden=false;gc.innerHTML=gl.map(x=>`<button class="chip ${x.id===g.id?'on':''}" data-g="${x.id}">${x.n}</button>`).join('');
+    gc.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{LS.s('grp:'+AUDK,b.dataset.g);renderAud()});
+    const oc=gc.querySelector('.chip.on');if(oc)setTimeout(()=>{try{oc.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}},30)}
+  else if(gc){gc.hidden=true;gc.innerHTML=''}
   const secs=i=>{const L=ds.lessons[i];return L.s.map((x,k)=>[x.t,x.l[0][0],(L.s[k+1]?L.s[k+1].l[0][0]:L.d)])};
-  const totD=ds.lessons.reduce((a,L)=>a+L.d,0);
-  const idxAll=Ls.map((L,i)=>{let off=0;for(let k=0;k<i;k++)off+=ds.lessons[k].d;return `<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${fmt(off)}</span></button>`}).join('');
-  const idxLes=Ls.map((L,i)=>`<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${hrs(L.d)}</span></button>`).join('');
-  const idxCl=Ls.map((L,i)=>`<div class="lrow"><button class="lh" data-i="${i}"><span class="n">${ad(i+1)}</span><span class="lt">${L.t}</span><span class="d">${hrs(L.d)}</span><span class="cx">${ad(secs(i).length)} فرعا</span></button><div class="clips" id="cl${i}" hidden>${secs(i).map((c,k)=>`<button class="clip" data-i="${i}" data-j="${k}"><span class="cn">${ad(k+1)}</span><span>${c[0]}</span><span class="d">${fmt(c[2]-c[1])}</span></button>`).join('')}</div></div>`).join('');
-  const ncl=Ls.reduce((a,L,i)=>a+secs(i).length,0);
+  const totD=idxs.reduce((a,i)=>a+ds.lessons[i].d,0);
+  const idxAll=idxs.map(i=>{let off=0;for(let k=GA;k<i;k++)off+=ds.lessons[k].d;return `<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${Ls0[i].t}</span><span class="d">${fmt(off)}</span></button>`}).join('');
+  const idxLes=idxs.map(i=>`<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${Ls0[i].t}</span><span class="d">${hrs(Ls0[i].d)}</span></button>`).join('');
+  const idxCl=idxs.map(i=>`<div class="lrow"><button class="lh" data-i="${i}"><span class="n">${ad(i+1)}</span><span class="lt">${Ls0[i].t}</span><span class="d">${hrs(Ls0[i].d)}</span><span class="cx">${ad(secs(i).length)} فرعا</span></button><div class="clips" id="cl${i}" hidden>${secs(i).map((c,k)=>`<button class="clip" data-i="${i}" data-j="${k}"><span class="cn">${ad(k+1)}</span><span>${c[0]}</span><span class="d">${fmt(c[2]-c[1])}</span></button>`).join('')}</div></div>`).join('');
+  const ncl=idxs.reduce((a,i)=>a+secs(i).length,0);
+  const gln=gl?' · '+g.n:'';
   $('audBody').innerHTML=
-   `<div class="acard"><h3>أ) المادة كاملة</h3><small>تشغيل متصل · ${hrs(totD)} · النص سطرا بسطر حتى آخر المنهج، وينتقل من درس إلى درس بلا توقف</small><button class="go1" data-mode="all">شغّل المادة كاملة</button><details><summary>فهرس الدروس للعودة السريعة إلى موضع</summary>${idxAll}</details></div>`
-  +`<div class="acard"><h3>ب) الدروس درسا درسا</h3><small>${ad(Ls.length)} درسا · عند اكتمال درس ينتقل تلقائيا إلى الدرس التالي</small><button class="go1" data-mode="lesson">ابدأ من الدرس الأول</button><details><summary>قائمة الدروس</summary>${idxLes}</details></div>`
+   `<div class="acard"><h3>أ) المادة كاملة</h3><small>تشغيل متصل · ${hrs(totD)}${gln} · النص سطرا بسطر حتى آخر المنهج، وينتقل من درس إلى درس بلا توقف</small><button class="go1" data-mode="all">شغّل المادة كاملة</button><details><summary>فهرس الدروس للعودة السريعة إلى موضع</summary>${idxAll}</details></div>`
+  +`<div class="acard"><h3>ب) الدروس درسا درسا</h3><small>${ad(idxs.length)} درسا${gln} · عند اكتمال درس ينتقل تلقائيا إلى الدرس التالي</small><button class="go1" data-mode="lesson">ابدأ من الدرس الأول</button><details><summary>قائمة الدروس</summary>${idxLes}</details></div>`
   +`<div class="acard"><h3>ج) التفاصيل: فروع كل درس</h3><small>${ad(ncl)} فرعا · كل فرع مقطع من صوت الدرس نفسه، يبدأ من موضعه ويتوقف عند نهايته ثم ينتقل للفرع التالي</small><button class="go1" data-mode="clips">ابدأ من أول فرع</button>${idxCl}</div>`;
+  const inG=!!(pos&&pos.l>=GA&&pos.l<=GB);
   $('audBody').querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
     const m=b.dataset.mode;
-    if(m==='all'){let g=0;if(pos&&pos.m==='all'){for(let k=0;k<(pos.l||0);k++)g+=ds.lessons[k].d;g+=pos.t||0}playAll(AUDK,g)}
-    else if(m==='lesson')playLessonMode(AUDK,pos&&pos.m==='lesson'?pos.l:0,pos&&pos.m==='lesson'?pos.t:0);
-    else playClipMode(AUDK,pos&&pos.m==='clips'?pos.l:0,pos&&pos.m==='clips'?pos.s:0)});
+    if(m==='all'){let gg=0;if(pos&&pos.m==='all'&&inG){for(let k=GA;k<(pos.l||0);k++)gg+=ds.lessons[k].d;gg+=pos.t||0}playAll(AUDK,gg)}
+    else if(m==='lesson')playLessonMode(AUDK,inG?pos.l:GA,inG?(pos.t||0):0);
+    else playClipMode(AUDK,inG?pos.l:GA,(inG&&pos.s)||0)});
   $('audBody').querySelectorAll('.it[data-les]').forEach(b=>b.onclick=()=>playLessonMode(AUDK,+b.dataset.les,0));
   $('audBody').querySelectorAll('.lh').forEach(b=>b.onclick=()=>{const d=$('cl'+b.dataset.i);d.hidden=!d.hidden});
   $('audBody').querySelectorAll('.clip').forEach(b=>b.onclick=()=>playClipMode(AUDK,+b.dataset.i,+b.dataset.j));
