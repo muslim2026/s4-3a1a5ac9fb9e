@@ -202,9 +202,9 @@ html[data-theme=day] .sc,html[data-theme=day] .acard,html[data-theme=day] .sheet
 .secchip{margin:14px 16px 2px;padding:5px 12px;border-radius:8px;background:var(--bg2);border:0;color:var(--ink2);font-size:12px;font-weight:500}
 .stage{padding:0 20px;-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
 .ln{line-height:1.95;padding:6px 0;font-weight:400;letter-spacing:0;transition:opacity .3s,color .3s,font-size .18s}
-.ln.f2{font-size:14px;opacity:.40;color:var(--ink2)}
-.ln.f1{font-size:16px;opacity:.70;color:var(--ink2)}
-.ln.cur{font-size:20px;font-weight:500;color:var(--ink);opacity:1;padding:16px 14px;background:var(--bg2);border-radius:var(--r-md);line-height:1.95}
+.ln.f2{font-size:14px;opacity:.28;color:var(--ink2)}
+.ln.f1{font-size:16px;opacity:.55;color:var(--ink2)}
+.ln.cur{font-size:21px;font-weight:600;color:#fff;opacity:1;padding:16px 16px;background:rgba(76,141,255,.09);border-radius:var(--r-md);line-height:1.95;box-shadow:inset -3px 0 0 var(--acc)}
 .ln.cur::before,.ln.cur::after{display:none}
 .ctl{padding:10px 16px calc(12px + var(--safe-b))}
 .seek .tr{height:4px;border-radius:4px;background:var(--line)}
@@ -321,7 +321,7 @@ const AUD={"subjects":[{"k":"sarf","n":"قضايا صرفية","all":{"f":"sarf.
 const AUDIO_BASE='audio/';
 const $=id=>document.getElementById(id);
 const AD='٠١٢٣٤٥٦٧٨٩',ad=s=>String(s).replace(/[0-9]/g,d=>AD[d]);
-const fmt=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return ad((h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0'))};
+const fmt=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
 const LS={g(k,d){try{const v=localStorage.getItem('zk:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},s(k,v){try{localStorage.setItem('zk:'+k,JSON.stringify(v))}catch(e){}}};
 const au=$('au');
 let S=null,li=0,cur=-1,lines=[],secIdx=[],speed=LS.g('speed',1),seeking=false,lastSave=0;
@@ -335,7 +335,7 @@ $('thH').onclick=$('thP').onclick=flip;
 /* home */
 function subjDur(s){return s.lessons.reduce((a,l)=>a+l.d,0)}
 function subjPct(s){const p=LS.g('pos:'+s.k,null);if(!p)return 0;let a=0;for(let i=0;i<p.l;i++)a+=s.lessons[i].d;a+=p.t;return Math.min(100,Math.round(a/subjDur(s)*100))}
-function hrs(sec){const m=Math.round(sec/60);return m>=60?ad(Math.floor(m/60))+' س و '+ad(m%60)+' د':ad(m)+' د'}
+function hrs(sec){const m=Math.round(sec/60);const h=Math.floor(m/60),mm=m%60;return h?ad(h)+(h>=3&&h<=10?' ساعات و':' ساعة و')+ad(mm)+' دقيقة':ad(mm)+' دقيقة'}
 function renderHome(){
   $('subs').innerHTML=DATA.subjects.map(s=>{const p=subjPct(s),pos=LS.g('pos:'+s.k,null),done=pos?Math.min(pos.l,s.lessons.length):0,n=s.lessons.length;
     const state=done?('أنجزت '+ad(done)+' من '+ad(n)):('لم تبدأ بعد');
@@ -507,6 +507,7 @@ function renderAud(){
   $('audT').textContent=S2.n;
   $('audChips').innerHTML=AUD.subjects.map(x=>`<button class="chip ${x.k===AUDK?'on':''}" data-k="${x.k}">${x.n}</button>`).join('');
   $('audChips').querySelectorAll('.chip').forEach(x=>x.onclick=()=>{AUDK=x.dataset.k;renderAud()});
+  const onC=$('audChips').querySelector('.chip.on');if(onC)setTimeout(()=>{try{onC.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}},30);
   const idxAll=Ls.map((L,i)=>`<button class="it" data-off="${L.off}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${fmt(L.off)}</span></button>`).join('');
   const idxLes=Ls.map((L,i)=>`<button class="it" data-les="${i}"><span class="n">${ad(i+1)}</span><span>${L.t}</span><span class="d">${hrs(L.d)}</span></button>`).join('');
   const idxCl=Ls.map((L,i)=>`<div class="lrow"><button class="lh" data-i="${i}"><span class="n">${ad(i+1)}</span><span class="lt">${L.t}</span><span class="d">${hrs(L.d)}</span><span class="cx">${ad(L.clips.length)} فرعا</span></button><div class="clips" id="cl${i}" hidden>${L.clips.map((c,j)=>`<button class="clip" data-i="${i}" data-j="${j}"><span class="cn">${ad(j+1)}</span><span>${c.t}</span><span class="d">${fmt(c.d)}</span></button>`).join('')}</div></div>`).join('');
